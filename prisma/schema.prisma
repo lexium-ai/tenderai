@@ -1,0 +1,206 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+// CORE TENANT / ORG
+// -----------------------------------------------------------------------------
+
+model Organization {
+  id             String   @id @default(cuid())
+  clerkOrgId     String?  @unique // Null if personal workspace
+  name           String
+  stripeCustId   String?  @unique
+  plan           PlanTier @default(FREE)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  users          User[]
+  profile        CompanyProfile?
+  tenders        Tender[]
+  documents      Document[]
+  rates          RateCard[]
+  pastProjects   PastProject[]
+  teamResumes    TeamResume[]
+}
+
+enum PlanTier {
+  FREE
+  GROWTH
+  PRO
+}
+
+model User {
+  id             String   @id @default(cuid())
+  clerkUserId    String   @unique
+  email          String   @unique
+  firstName      String?
+  lastName       String?
+  role           UserRole @default(MEMBER)
+  orgId          String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  EDITOR
+  MEMBER
+  VIEWER
+}
+
+// -----------------------------------------------------------------------------
+// PROFILE & KNOWLEDGE BASE
+// -----------------------------------------------------------------------------
+
+model CompanyProfile {
+  id             String   @id @default(cuid())
+  orgId          String   @unique
+  legalName      String
+  abn            String?
+  primaryTrade   String?
+  yearsOperating Int?
+  overview       String?  @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+model Document {
+  id             String   @id @default(cuid())
+  orgId          String
+  title          String
+  type           DocType
+  fileUrl        String
+  extractedText  String?  @db.Text
+  expiryDate     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+enum DocType {
+  ISO_CERT
+  INSURANCE
+  LICENSE
+  POLICY
+  WHS_MANUAL
+  OTHER
+}
+
+model PastProject {
+  id             String   @id @default(cuid())
+  orgId          String
+  title          String
+  client         String
+  value          Float?
+  dateCompleted  DateTime?
+  description    String?  @db.Text
+  outcome        String?  @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+model TeamResume {
+  id             String   @id @default(cuid())
+  orgId          String
+  name           String
+  role           String
+  experience     Int?     // years
+  qualifications String?  @db.Text
+  bio            String?  @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+model RateCard {
+  id             String   @id @default(cuid())
+  orgId          String
+  roleOrItem     String
+  hourlyRate     Float?
+  unitRate       Float?
+  unit           String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+// -----------------------------------------------------------------------------
+// TENDER / BID GENERATION
+// -----------------------------------------------------------------------------
+
+model Tender {
+  id             String       @id @default(cuid())
+  orgId          String
+  title          String
+  issuer         String?
+  deadline       DateTime?
+  valueEst       Float?
+  status         TenderStatus @default(DRAFT)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  rfpDocuments   RfpDocument[]
+  requirements   Requirement[]
+  responses      Response[]
+}
+
+enum TenderStatus {
+  DRAFT
+  GENERATING
+  REVIEW
+  SUBMITTED
+  WON
+  LOST
+}
+
+model RfpDocument {
+  id             String   @id @default(cuid())
+  tenderId       String
+  fileName       String
+  fileUrl        String
+  parsedText     String?  @db.Text
+  createdAt      DateTime @default(now())
+
+  tender         Tender   @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+}
+
+model Requirement {
+  id             String   @id @default(cuid())
+  tenderId       String
+  description    String   @db.Text
+  isMandatory    Boolean  @default(false)
+  matchedDocId   String?  // ID of the Document that satisfies this
+  createdAt      DateTime @default(now())
+
+  tender         Tender   @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+}
+
+model Response {
+  id             String   @id @default(cuid())
+  tenderId       String
+  sectionName    String
+  content        String   @db.Text
+  confidence     Float?
+  orderIndex     Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  tender         Tender   @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+}
